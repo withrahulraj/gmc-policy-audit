@@ -1,0 +1,82 @@
+{
+  "audit": {
+    "store_url": "https://example-store.com",
+    "platform": "shopify",
+    "target_country": "GB",
+    "language": "en",
+    "currency": "GBP",
+    "started_at": "2026-12-30T10:00:00Z",
+    "finished_at": "2026-12-30T11:20:00Z",
+    "pages_found": 142,
+    "pages_audited": 142,
+    "checkout_walk": "done (stopped before payment)",
+    "mobile_render": "done (390x844)",
+    "gmc_context": "Account issue: Misrepresentation (owner pasted 2026-12-29)",
+    "policies_rechecked": ["https://support.google.com/merchants/answer/6150127", "https://support.google.com/merchants/answer/6150244"]
+  },
+  "findings": [
+    {
+      "id": "BT-04",
+      "area": "Business trust",
+      "title": "No physical business address anywhere on the site",
+      "result": "FAIL",
+      "severity": "critical",
+      "effort": "quick",
+      "urls": ["https://example-store.com/pages/contact", "https://example-store.com/policies/refund-policy"],
+      "evidence": "Contact page shows only a form and 'support@example-store.com'; footer has no address; refund policy says 'contact us for the return address'.",
+      "why_google_may_reject": "A reviewer can't tell who or where the business is, which reads as hiding the business location - an unacceptable business practice under Misrepresentation.",
+      "policy": "Misrepresentation > Unacceptable business practices (hiding location); Editorial & professional > Insufficient contact information",
+      "policy_url": "https://support.google.com/merchants/answer/6150127",
+      "recommendation": "Show the real registered business address (street, city, postcode, country) on the Contact page, in the footer and in the Terms; use the same address in Merchant Center Business info.",
+      "fix_steps": [
+        "Shopify admin > Settings > General > Store details: enter the business address.",
+        "Online Store > Pages > Contact: add the address, email and phone above the form.",
+        "Online Store > Themes > Customize > Footer: add a text block with business name and address.",
+        "Merchant Center > Settings > Business info: make the address identical."
+      ],
+      "source": "manual",
+      "checked_at": "2026-12-30T10:22:00Z"
+    },
+    {
+      "id": "PO-05",
+      "area": "Policies",
+      "title": "Return shipping cost not stated",
+      "result": "FAIL",
+      "severity": "high",
+      "effort": "quick",
+      "urls": ["https://example-store.com/policies/refund-policy"],
+      "evidence": "Policy: 'Items can be returned within 30 days.' No mention of who pays return shipping.",
+      "why_google_may_reject": "Return shipping is a cost the shopper can't see before buying; Google lists omitted return shipping costs as dishonest transaction conditions.",
+      "policy": "Misrepresentation > Dishonest pricing and transaction conditions > Omitted costs",
+      "policy_url": "https://support.google.com/merchants/answer/6150127",
+      "recommendation": "Add: 'Returns are free - we email you a prepaid label' or 'The customer pays return shipping (about £X within the UK)'.",
+      "fix_steps": ["Settings > Policies > Refund policy: add the return shipping sentence.", "Merchant Center > Shipping and returns > Return policy: set the same return fee."],
+      "source": "manual",
+      "checked_at": "2026-12-30T10:31:00Z"
+    },
+    {
+      "id": "TS-01",
+      "area": "Trust signals",
+      "title": "Valid SSL certificate on every page",
+      "result": "PASS",
+      "severity": "critical",
+      "effort": "quick",
+      "urls": ["https://example-store.com/"],
+      "evidence": "All 142 pages fetched over HTTPS with a valid certificate; http:// redirects to https://.",
+      "source": "auto",
+      "checked_at": "2026-12-30T10:05:00Z"
+    },
+    {
+      "id": "AX-01",
+      "area": "Additional",
+      "title": "Merchant Center Business info matches the site",
+      "result": "NOT_CHECKED",
+      "severity": "critical",
+      "effort": "quick",
+      "urls": [],
+      "evidence": "Owner didn't provide Merchant Center Business info; compare it with the Contact page.",
+      "source": "manual",
+      "checked_at": "2026-12-30T11:10:00Z"
+    }
+  ]
+}

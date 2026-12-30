@@ -1,6 +1,6 @@
 tests/out/
 __pycache__/
 *.pyc
-crawl*.json
-findings*.json
-report/
+/crawl*.json
+/findings*.json
+/report/
