@@ -1,6 +1,6 @@
 ---
 name: gmc-policy-audit
-description: Act as a seasoned Google Merchant Center policy auditor (10+ years of GMC approvals and suspension recovery). Given a store URL (Shopify, WooCommerce or any other platform), and optionally its product feed and Merchant Center details, crawl the whole website (homepage, every product and collection page, About, Contact, FAQ, every policy page, track order, cart, search, checkout up to the payment step, header, footer, hidden and orphan pages), check every page against the Merchant Center policies (Misrepresentation, Website needs improvement, landing page, editorial and professional, checkout, data collection, return policy, image and product data rules), compare the feed with the landing pages, and write a strict, evidence-backed report - every issue with a severity (Critical / High / Medium / Low), why Google may reject it, the policy it breaks, the exact recommendation and a step-by-step fix - plus Sections A to G (approval score 0-100, approval likelihood, suspension likelihood, top 20 problems, quick wins, advanced improvements, final verdict YES / LIKELY YES / UNCERTAIN / LIKELY NO / NO). Use when someone says "audit my store for Merchant Center", "why was my GMC suspended", "website needs improvement" or "misrepresentation".
+description: Act as a seasoned Google Merchant Center policy auditor (10+ years of GMC approvals and suspension recovery), under hard gates (a tamper-evident work journal with 9 timed phases, at least 2 h 20 min per audit, every manual result tied to a page visit, quotes checked against the pages, no report until the gates pass). Given a store URL (Shopify, WooCommerce or any other platform), and optionally its product feed and Merchant Center details, crawl the whole website (homepage, every product and collection page, About, Contact, FAQ, every policy page, track order, cart, search, checkout up to the payment step, header, footer, hidden and orphan pages), check every page against the Merchant Center policies (Misrepresentation, Website needs improvement, landing page, editorial and professional, checkout, data collection, return policy, image and product data rules), compare the feed with the landing pages, and write a strict, evidence-backed report - every issue with a severity (Critical / High / Medium / Low), why Google may reject it, the policy it breaks, the exact recommendation and a step-by-step fix - plus Sections A to G (approval score 0-100, approval likelihood, suspension likelihood, top 20 problems, quick wins, advanced improvements, final verdict YES / LIKELY YES / UNCERTAIN / LIKELY NO / NO). Use when someone says "audit my store for Merchant Center", "why was my GMC suspended", "website needs improvement" or "misrepresentation".
 ---
 
 # GMC Policy Audit
@@ -38,6 +38,23 @@ product-finder  ──►  product-seo-optimizer  ──►  store (live)  ─�
 - Never ask for or store passwords, API tokens or Merchant Center logins in chat. If the owner gives Merchant Center details, use what they paste or export (account issues, business info, shipping/returns settings).
 - Crawl politely: one request at a time, a short delay, respect a `Crawl-delay`, stay on the store's own domain.
 
+### Hard gates: no report until the audit was really done
+
+Auditors cut corners: a few automated checks, every manual box ticked PASS from memory, a report in ten minutes. This skill makes that impossible to hide. `scripts/validate_audit.py` runs these gates and `scripts/build_report.py` **writes nothing until they pass**:
+
+- **A1 Work journal (`scripts/worklog.py`).** Start it first: `python3 scripts/worklog.py start audit/worklog.jsonl --target <store URL> --items 10` (10 product pages reviewed by hand, or every product if the store has fewer). Run nine phases in order with `phase-start` / `phase-end`: **P0** live policy refresh (10 min, 8+ Google policy pages), **P1** crawl and inventory (10), **P2** business trust and contact (15), **P3** every policy page read in full (20, 3+ policy pages saved), **P4** product and landing pages, one at a time in `item-start` / `item-end` windows (3 min and 2 pages each, each product page saved), **P5** checkout walk and mobile render (15), **P6** website quality, dropshipping, SEO, footer (20), **P7** additional checks and data comparisons (10), **P8** scoring and self-review (10). The script refuses to close a phase early and refuses to finish before max(2 hours, the sum of the phase floors) - about 2 h 20 min. Every page is logged when you open it (`worklog.py page … --found "what you saw"`, `--tag mobile` / `--tag checkout` in P5); lines are chained by SHA-256, so an edited or back-dated journal fails. Save pages with `--snapshot` or `--fetch`.
+- **A2** 8+ Google policy pages re-read in P0; every URL you list in `policies_rechecked` was opened.
+- **A3** every checklist ID has a result; at most 10% `NOT_CHECKED`, each with a reason; the `[must]` checks (business name, email, address, About, return/shipping/privacy/terms policies, return window and costs, handling and transit time, template leftovers, prices, compare-at prices, availability, brand, reviews, Add to Cart, fake urgency, restricted products, mobile, cloaking, SSL, secure checkout, fake seals, broken links, placeholder text, password page, shipping origin, returns, robots, noindex, footer links, VAT, crawler blocks, trademark terms) are never `NOT_CHECKED`.
+- **A4** checks only human eyes can do (About quality, policy consistency, images, variants, real reviews, Add to Cart, mobile, pop-ups, secure checkout, payment badges, real people, language quality, pre-ticked add-ons, promotions) need **your own manual result**, not the script's.
+- **A5** every manual result lists the URL(s) you looked at, a `checked_at` that matches your journal visit (within 3 minutes) and evidence of what you saw (40+ characters).
+- **A6** every FAIL / WARN has all eight parts: severity, URLs, evidence, why Google may reject it, policy, policy URL (support.google.com or developers.google.com), recommendation, 2+ fix steps, effort.
+- **A7** every manual FAIL / WARN quotes the page exactly (`quote`), and the quote must be on the crawled page or your saved snapshot. For something that is missing, use `"quote_kind": "absence"` and `searched` (where you looked).
+- **A8** turning an automated FAIL / WARN into a better result needs `override_reason` and a saved snapshot of the page.
+- **A9** every key page the crawl found (home, About, Contact, FAQ, each policy, track order, cart, search, 3 collections) was opened by you, and 10 product pages (or all) reviewed in their own work window.
+- **A10** cart and checkout pages logged in P5 (unless the owner said no checkout walk) and 6+ pages rendered on mobile.
+- **A11** `crawl.json` was made during this audit.
+- **Never fake.** Don't edit the journal, invent a URL, quote or time, or wait out a floor doing nothing: use the time to read another policy line by line, test another product, compare another page. An honest NOT_CHECKED beats an invented PASS.
+
 Read this whole file before you start. The `references/` folder holds the detail:
 
 | File | When to read it |
@@ -59,7 +76,10 @@ Read this whole file before you start. The `references/` folder holds the detail
 | `scripts/audit_checks.py` | Runs the automated checks on the crawl and writes `findings.json` |
 | `scripts/compare_feed.py` | Compares a feed file with the landing pages (price, availability, title, currency, GTIN, image) |
 | `scripts/build_report.py` | Merges automated + manual findings, scores them and writes `audit-report.md` and `findings.csv` |
-| `tests/run_test.py` | Offline self-test on two mock stores (one full of planted problems, one clean); run it after changing a script |
+| `references/free-resources.md` | Step 0 and every area: the free official sources and test tools (Google policies, structured data and speed tests, legal requirements, scam and trust checks) |
+| `scripts/worklog.py` | From the first minute to the last: the work journal (phases, product work windows, pages opened, page snapshots) |
+| `scripts/validate_audit.py` | The hard gates (A1-A11); `build_report.py` runs them before writing anything |
+| `tests/run_test.py` | Offline self-test on two mock stores (one full of planted problems, one clean) plus the hard gates; run it after changing a script |
 
 ---
 
@@ -89,12 +109,13 @@ Ask one short question only if the store URL is missing or does not load at all.
 ## 2. Method
 
 ### Step 0 — Load the rules and set the context
+0. Start the journal and phase P0 (`worklog.py start audit/worklog.jsonl --target URL --items 10`, `worklog.py phase-start audit/worklog.jsonl P0`); `started_at` in `meta.json` = the journal's start time.
 1. Fetch the live Google pages in `references/gmc-policies.md` §1. Note anything new or changed.
 2. Fetch the homepage. Detect the platform (Shopify: `cdn.shopify.com`, `/cart.js`, `Shopify.theme`; WooCommerce: `wp-content`, `woocommerce` body class, `/wp-json/wc/store/`; other) and the theme.
 3. Set target country, language and currency from what the site shows (and the owner's inputs). Note the legal pages that country expects (`references/gmc-policies.md` §4).
 
 ### Step 1 — Crawl the entire website
-Follow `references/crawl-plan.md`. Use `scripts/crawl_site.py` where you can run Python; otherwise fetch the same pages with your own tools.
+Journal phase P1 (then P2–P7 for the checks in Step 2–3, in that order; P4 is one work window per product page). Follow `references/crawl-plan.md`. Use `scripts/crawl_site.py` where you can run Python; otherwise fetch the same pages with your own tools.
 
 1. **Discover** every URL: `robots.txt` → every sitemap and sub-sitemap → header, footer and mobile menus → links on every fetched page → platform endpoints (Shopify `/products.json`, `/collections.json`, `/pages`, `/policies/*`; WooCommerce Store API, `/wp-json/wp/v2/pages`) → common policy paths that are not linked (orphans).
 2. **Classify** each URL: homepage, product, collection/category, about, contact, FAQ, shipping, returns/refund, privacy, terms, payment, cancellation, track order, cart, search, checkout, blog/article, account/login, other, orphan (found but not linked from menus or pages).
@@ -163,7 +184,7 @@ Run `scripts/build_report.py findings.json` or apply `references/scoring.md` by 
 ### Step 7 — Recovery plan (when the account is already suspended or warned)
 If `gmc_context` shows a suspension, warning or "Website needs improvement", add the recovery plan from `references/recovery.md`: the fix order, how long to wait after fixes (let Google recrawl), when to request a review (review requests are limited — don't waste one), and a short, factual appeal note listing what was changed.
 
-### Step 8 — Self-review before you hand over
+### Step 8 — Self-review before you hand over (journal phase P8)
 1. Every check has a result; no `PASS` without a URL and evidence; every `NOT_CHECKED` has a reason.
 2. Every finding has all eight parts (Step 4) and quotes what you actually saw.
 3. Severities are consistent: the same problem gets the same severity everywhere.
@@ -201,16 +222,20 @@ python3 scripts/crawl_site.py https://yourstore.com --out crawl.json            
 python3 scripts/audit_checks.py crawl.json --country GB --out findings.auto.json  # Step 2 (automated part)
 python3 scripts/compare_feed.py feed.tsv crawl.json --fetch                       # Step 3c (if you have a feed)
 # write your manual results to manual.json (same format as examples/findings.example.json)
+python3 scripts/worklog.py phase-end audit/worklog.jsonl P8 && python3 scripts/worklog.py finish audit/worklog.jsonl
+python3 scripts/validate_audit.py findings.auto.json findings.feed.json manual.json \
+        --crawl crawl.json --meta meta.json --journal audit/worklog.jsonl         # hard gates: must print Result: PASS
 python3 scripts/build_report.py findings.auto.json findings.feed.json manual.json \
-        --crawl crawl.json --meta meta.json --out-dir report                      # Step 6
+        --crawl crawl.json --meta meta.json --journal audit/worklog.jsonl --out-dir report   # Step 6 (refused until the gates pass)
 ```
-Later files override earlier ones for the same check ID, so your manual result always wins over the automated one. Put `country`, `language`, `currency`, `checkout_walk`, `mobile_render`, `gmc_context` and your written `verdict_reasoning` in `meta.json`.
+Later files override earlier ones for the same check ID, so your manual result always wins over the automated one. Put `started_at` and `finished_at` (the journal's start and finish times), `country`, `language`, `currency`, `checkout_walk`, `mobile_render`, `gmc_context`, `policies_rechecked` and your written `verdict_reasoning` in `meta.json`. Each manual finding carries `source: "manual"`, `urls`, `checked_at` (the time `worklog.py page` printed when you opened that URL), `evidence`, and for FAIL / WARN the exact `quote` (or `quote_kind: "absence"` + `searched`).
 
 ---
 
 ## 4. Rules that never bend
 
 - **No assumptions.** Unseen = `NOT_CHECKED`. Seen and fine = `PASS` with evidence.
+- **No faked work.** Don't edit `worklog.jsonl`, invent a journal entry, URL, quote or time, or wait out a floor doing nothing.
 - **No softened verdicts.** If the site would fail review, say NO, even when the owner wants approval.
 - **No made-up policy.** Cite the Google page; if Google doesn't say it explicitly, call it a best practice, not a requirement.
 - **No fake fixes.** Never recommend fake addresses, borrowed company details, invented reviews, invented "about us" stories, hiding the shipping origin, or showing Googlebot different content. Recommend the honest fix — if the honest fix is "this product can't be sold on Google", say so.

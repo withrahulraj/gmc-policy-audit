@@ -12,7 +12,10 @@
     "checkout_walk": "done (stopped before payment)",
     "mobile_render": "done (390x844)",
     "gmc_context": "Account issue: Misrepresentation (owner pasted 2026-12-29)",
-    "policies_rechecked": ["https://support.google.com/merchants/answer/6150127", "https://support.google.com/merchants/answer/6150244"]
+    "policies_rechecked": [
+      "https://support.google.com/merchants/answer/6150127",
+      "https://support.google.com/merchants/answer/6150244"
+    ]
   },
   "findings": [
     {
@@ -22,7 +25,10 @@
       "result": "FAIL",
       "severity": "critical",
       "effort": "quick",
-      "urls": ["https://example-store.com/pages/contact", "https://example-store.com/policies/refund-policy"],
+      "urls": [
+        "https://example-store.com/pages/contact",
+        "https://example-store.com/policies/refund-policy"
+      ],
       "evidence": "Contact page shows only a form and 'support@example-store.com'; footer has no address; refund policy says 'contact us for the return address'.",
       "why_google_may_reject": "A reviewer can't tell who or where the business is, which reads as hiding the business location - an unacceptable business practice under Misrepresentation.",
       "policy": "Misrepresentation > Unacceptable business practices (hiding location); Editorial & professional > Insufficient contact information",
@@ -35,7 +41,9 @@
         "Merchant Center > Settings > Business info: make the address identical."
       ],
       "source": "manual",
-      "checked_at": "2026-12-30T10:22:00Z"
+      "checked_at": "2026-12-30T10:22:00Z",
+      "quote_kind": "absence",
+      "searched": "Contact page, footer on 6 page types, refund policy, terms, About page"
     },
     {
       "id": "PO-05",
@@ -44,15 +52,21 @@
       "result": "FAIL",
       "severity": "high",
       "effort": "quick",
-      "urls": ["https://example-store.com/policies/refund-policy"],
+      "urls": [
+        "https://example-store.com/policies/refund-policy"
+      ],
       "evidence": "Policy: 'Items can be returned within 30 days.' No mention of who pays return shipping.",
       "why_google_may_reject": "Return shipping is a cost the shopper can't see before buying; Google lists omitted return shipping costs as dishonest transaction conditions.",
       "policy": "Misrepresentation > Dishonest pricing and transaction conditions > Omitted costs",
       "policy_url": "https://support.google.com/merchants/answer/6150127",
       "recommendation": "Add: 'Returns are free - we email you a prepaid label' or 'The customer pays return shipping (about £X within the UK)'.",
-      "fix_steps": ["Settings > Policies > Refund policy: add the return shipping sentence.", "Merchant Center > Shipping and returns > Return policy: set the same return fee."],
+      "fix_steps": [
+        "Settings > Policies > Refund policy: add the return shipping sentence.",
+        "Merchant Center > Shipping and returns > Return policy: set the same return fee."
+      ],
       "source": "manual",
-      "checked_at": "2026-12-30T10:31:00Z"
+      "checked_at": "2026-12-30T10:31:00Z",
+      "quote": "Items can be returned within 30 days."
     },
     {
       "id": "TS-01",
@@ -61,7 +75,9 @@
       "result": "PASS",
       "severity": "critical",
       "effort": "quick",
-      "urls": ["https://example-store.com/"],
+      "urls": [
+        "https://example-store.com/"
+      ],
       "evidence": "All 142 pages fetched over HTTPS with a valid certificate; http:// redirects to https://.",
       "source": "auto",
       "checked_at": "2026-12-30T10:05:00Z"
@@ -78,5 +94,6 @@
       "source": "manual",
       "checked_at": "2026-12-30T11:10:00Z"
     }
-  ]
+  ],
+  "_comment": "Manual findings: urls + checked_at must match a page logged in worklog.jsonl; FAIL/WARN need quote (found on the page) or quote_kind 'absence' + searched; overriding an automated FAIL/WARN needs override_reason."
 }

@@ -54,9 +54,12 @@ The agent only reads: it never places orders, never enters payment details, neve
 python3 scripts/crawl_site.py https://yourstore.com --out crawl.json
 python3 scripts/audit_checks.py crawl.json --country GB --out findings.auto.json
 python3 scripts/compare_feed.py feed.tsv crawl.json --fetch          # optional
-python3 scripts/build_report.py findings.auto.json findings.feed.json manual.json --crawl crawl.json --out-dir report
-python3 tests/run_test.py                                            # offline self-test on two mock stores
+python3 scripts/validate_audit.py findings.auto.json findings.feed.json manual.json --crawl crawl.json --meta meta.json
+python3 scripts/build_report.py findings.auto.json findings.feed.json manual.json --crawl crawl.json --meta meta.json --out-dir report
+python3 tests/run_test.py                                            # offline self-test: two mock stores + the hard gates
 ```
+
+**Hard gates.** The auditor records the audit in `worklog.jsonl` with `scripts/worklog.py` while working: nine phases in order (live policy refresh, crawl, business trust, policies, product pages one at a time, checkout and mobile, quality and technical, additional checks, scoring), each with a time floor, about 2 h 20 min in total; every page opened with its real time; key pages saved. Lines are chained with SHA-256, so a journal edited afterwards fails. `build_report.py` refuses to write a report until `validate_audit.py` passes: every check recorded (max 10% not checked, key checks never), human-only checks done by hand, every manual result tied to a logged visit of its URL, every FAIL/WARN complete and quoting the page exactly (the quote is checked against the crawled or saved page), no automated failure overridden without a reason and a saved page, every key page and 10 product pages opened, checkout and mobile logged. The gates make a rushed or invented audit fail loudly; they can't prove what an unsaved page said.
 
 The scripts do the automated part (about 90 checks). The agent adds the manual checks — mobile rendering, checkout walk, reading the About page and reviews, looking up the address, judging claims — and writes the verdict reasoning.
 
@@ -73,7 +76,8 @@ gmc-policy-audit/
 │   ├── structured-data.md        # Product/Offer, return and shipping markup, what must match
 │   ├── platform-fixes.md         # Where each fix lives in Shopify and WooCommerce
 │   ├── scoring.md                # Severity, score formula + caps, likelihoods, verdict rules
-│   └── recovery.md               # Suspension/warning recovery and appeal note
+│   ├── recovery.md               # Suspension/warning recovery and appeal note
+│   └── free-resources.md         # Free official sources and test tools for a deep audit
 ├── templates/
 │   ├── audit-report.md           # Report layout (Sections A–G + findings)
 │   ├── findings.csv
@@ -85,9 +89,12 @@ gmc-policy-audit/
 │   ├── crawl_site.py             # Crawler + extractor
 │   ├── audit_checks.py           # Automated checks
 │   ├── compare_feed.py           # Feed vs landing page
-│   └── build_report.py           # Merge, score, write the report
+│   ├── build_report.py           # Merge, score, write the report (only after the gates pass)
+│   ├── validate_audit.py         # The hard gates A1-A11
+│   ├── worklog.py                # Tamper-evident work journal: real timestamps, phase floors, page snapshots
+│   └── worklog_profile.json      # This skill's phases and floors
 └── tests/
-    └── run_test.py               # Mock-store self-test
+    └── run_test.py               # Mock-store self-test + hard-gate tests
 ```
 
 Policy content was written from Google's Merchant Center Help Centre pages (checked December 2026). Google changes its policies; the skill tells the agent to re-read the live pages on every run and to follow them where they differ.

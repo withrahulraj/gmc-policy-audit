@@ -227,6 +227,195 @@ def main():
     if alarms:
         sys.exit("TEST 2 FAILED: clean store got Critical/High FAILs")
     print("TEST 2 PASSED: clean store has no automated Critical/High FAILs")
+    gate_tests(os.path.join(OUT, "crawl-clean.json"), os.path.join(OUT, "findings-clean.json"))
+
+
+# ---------------------------------------------------------------- Test 3: hard gates
+def gate_tests(crawl_path, auto_path):
+    """A complete honest audit passes validate_audit.py; edited, rushed or invented ones fail."""
+    import copy
+    import shutil
+    from datetime import datetime, timedelta, timezone
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import worklog as wl
+    import validate_audit as va
+    gdir = os.path.join(OUT, "gates")
+    prof = wl.load_profile()
+    crawl = json.load(open(crawl_path))
+    auto = json.load(open(auto_path))
+    pages = {p["page_type"] + ":" + p["url"]: p for p in crawl["pages"] if (p.get("status") or 0) < 400}
+    url = lambda t: next(p["url"] for k, p in pages.items() if k.startswith(t + ":"))  # noqa: E731
+    products = [p["url"] for p in crawl["pages"] if p["page_type"] == "product" and p["status"] < 400]
+    base = url("homepage").rstrip("/")
+
+    def build(squeeze=1.0):
+        if os.path.isdir(gdir):
+            shutil.rmtree(gdir)
+        os.makedirs(gdir)
+        jp = os.path.join(gdir, "worklog.jsonl")
+        end = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=30)
+        t = [end - timedelta(minutes=150 * squeeze)]
+        ents, visits = [], {}
+
+        def add(mins, kind, **f):
+            t[0] += timedelta(minutes=mins * squeeze)
+            prev = ents[-1]["hash"] if ents else wl.GENESIS
+            e = {"seq": len(ents), "at": t[0].strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind}
+            e.update({k: v for k, v in f.items() if v not in (None, "", [])})
+            e["prev"] = prev
+            e["hash"] = wl.entry_hash(prev, e)
+            ents.append(e)
+            if kind == "page":
+                visits.setdefault(f["url"], e["at"])
+            return e
+
+        def snap(u):
+            pg = next((p for p in crawl["pages"] if p["url"] == u), {})
+            src = os.path.join(gdir, "_s.html")
+            open(src, "w").write("<html><body>%s %s</body></html>" % (pg.get("text", ""), pg.get("footer_text", "")))
+            s = wl.store_snapshot(jp, src)
+            os.remove(src)
+            return s
+
+        add(0, "start", skill=prof["skill"], target=base, items=len(products), profile_sha256=prof["_sha256"])
+        g = ["https://support.google.com/merchants/answer/%s" % n for n in
+             ("6150127", "16608300", "6150244", "12056511", "4752265", "9158778", "6150122", "14011730", "7331077")]
+        plan = [("P0", 11, [(u, None, None) for u in g]),
+                ("P1", 11, [(base + "/robots.txt", None, None), (base + "/sitemap.xml", None, None), (url("homepage"), None, None)]),
+                ("P2", 16, [(url(x), None, None) for x in ("homepage", "about", "contact", "faq", "track_order", "collection")]),
+                ("P3", 21, [(url(x), None, snap(url(x))) for x in ("returns", "shipping", "privacy", "terms")]
+                 + [(url("faq"), None, None), (url("contact"), None, None)]),
+                ]
+        for pid, mins, lst in plan:
+            add(1, "phase-start", phase=pid)
+            for i, (u, tag, sn) in enumerate(lst):
+                add(mins / (len(lst) + 1), "page", phase=pid, url=u, tag=tag, snapshot=sn, found="%s: page %d read in full, noted" % (pid, i))
+            add(mins / (len(lst) + 1), "phase-end", phase=pid)
+        add(1, "phase-start", phase="P4")
+        for i, pu in enumerate(products):
+            add(0.2, "item-start", item="product-%d" % i, phase="P4")
+            add(1.5, "page", phase="P4", item="product-%d" % i, url=pu, snapshot=snap(pu), found="product %d: images, price, variants checked" % i)
+            add(1.5, "page", phase="P4", item="product-%d" % i, url=pu + "?variant=1", found="product %d: variant URL pre-selects" % i)
+            add(0.5, "item-end", item="product-%d" % i, phase="P4")
+        add(0.5, "phase-end", phase="P4")
+        p5 = [(u, "mobile") for u in (url("homepage"), products[0], products[1], url("collection"), url("cart"), url("contact"))]
+        p5 += [(url("cart"), "checkout"), (base + "/checkouts/c/test", "checkout")]
+        add(1, "phase-start", phase="P5")
+        for i, (u, tag) in enumerate(p5):
+            add(16 / (len(p5) + 1), "page", phase="P5", url=u, tag=tag, found="P5: %s view %d looked at" % (tag, i))
+        add(16 / (len(p5) + 1), "phase-end", phase="P5")
+        for pid, mins, n in (("P6", 21, 10), ("P7", 11, 3), ("P8", 11, 2)):
+            add(1, "phase-start", phase=pid)
+            for i in range(n):
+                u = [url("search"), url("track_order"), url("collection"), url("homepage"), url("faq")][i % 5] + ("?p=%d" % i if i >= 5 else "")
+                add(mins / (n + 1), "page", phase=pid, url=u, found="%s: check %d done on this page" % (pid, i))
+            add(mins / (n + 1), "phase-end", phase=pid)
+        add(1, "finish")
+        with open(jp, "w") as fh:
+            fh.write("".join(json.dumps(e) + "\n" for e in ents))
+        c2 = dict(crawl, crawled_at=ents[30]["at"])
+        json.dump(c2, open(os.path.join(gdir, "crawl.json"), "w"))
+        shutil.copy(auto_path, os.path.join(gdir, "findings.auto.json"))
+        cat = va.load_checklist(os.path.join(ROOT, "references", "audit-checklist.md"))
+        autos = {f["id"]: f for f in auto["findings"]}
+        man = []
+        for cid in cat:
+            a = autos.get(cid)
+            need = cid in va.MANUAL_REQUIRED or not a or a["result"] in ("NOT_CHECKED", "WARN")
+            if not need:
+                continue
+            if cid in ("AX-01", "AX-02", "AX-03"):
+                man.append({"id": cid, "result": "NOT_CHECKED", "source": "manual", "severity": "high", "urls": [],
+                            "evidence": "Owner gave no Merchant Center settings; compare them with the site."})
+                continue
+            u = url("about") if cid.startswith("BT") else url("returns") if cid.startswith("PO") else products[0] if cid[:2] in ("PP", "LP") else url("homepage")
+            f = {"id": cid, "result": "PASS", "source": "manual", "severity": "medium", "urls": [u], "checked_at": visits[u],
+                 "evidence": "Looked at this page myself in a browser and the requirement is met as described."}
+            if a and va.RANK[a["result"]] > 0 and a["result"] != "NOT_CHECKED":
+                f["override_reason"] = "Checked in a real browser: the automated warning was a false alarm here."
+                f["urls"] = [url("returns")]
+                f["checked_at"] = visits[url("returns")]
+            man.append(f)
+        json.dump({"findings": man}, open(os.path.join(gdir, "manual.json"), "w"), indent=1)
+        meta = {"started_at": ents[0]["at"], "finished_at": ents[-1]["at"], "checkout_walk": "done (stopped before payment)",
+                "policies_rechecked": g[:4]}
+        json.dump(meta, open(os.path.join(gdir, "meta.json"), "w"))
+        return [os.path.join(gdir, "findings.auto.json"), os.path.join(gdir, "manual.json")]
+
+    def gate(files):
+        return va.run_gates(files, os.path.join(gdir, "crawl.json"), os.path.join(gdir, "meta.json"))
+
+    def expect(cond, label, errs):
+        print(("PASS " if cond else "FAIL ") + label)
+        if not cond:
+            print("\n".join(errs[:30]))
+            sys.exit("TEST 3 FAILED")
+
+    files = build()
+    errs = gate(files)
+    expect(not errs, "gates: complete honest audit passes", errs)
+    import tempfile
+    tmp = tempfile.mkdtemp()
+    shutil.copytree(gdir, os.path.join(tmp, "g"))
+    tf = [os.path.join(tmp, "g", os.path.basename(f)) for f in files]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build_report.py")] + tf +
+                       ["--crawl", os.path.join(tmp, "g", "crawl.json"), "--meta", os.path.join(tmp, "g", "meta.json"),
+                        "--out-dir", os.path.join(tmp, "report")], capture_output=True, text=True)
+    ok = os.path.exists(os.path.join(tmp, "report", "audit-report.md")) and \
+        "All hard gates passed" in open(os.path.join(tmp, "report", "audit-report.md")).read()
+    shutil.rmtree(tmp, ignore_errors=True)
+    expect(r.returncode == 0 and ok,
+           "gates: build_report writes the report after the gates pass", [r.stdout + r.stderr])
+
+    lines = open(os.path.join(gdir, "worklog.jsonl")).read().splitlines()
+    lines[3] = lines[3].replace("read in full", "Read in full")
+    open(os.path.join(gdir, "worklog.jsonl"), "w").write("\n".join(lines) + "\n")
+    errs = gate(files)
+    expect(any("hash chain broken" in e for e in errs), "gates: edited journal is rejected", errs)
+    import tempfile
+    tmp = tempfile.mkdtemp()   # outside tests/out, so build_report runs the gates
+    shutil.copytree(gdir, os.path.join(tmp, "g"))
+    tf = [os.path.join(tmp, "g", os.path.basename(f)) for f in files]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build_report.py")] + tf +
+                       ["--crawl", os.path.join(tmp, "g", "crawl.json"), "--meta", os.path.join(tmp, "g", "meta.json"),
+                        "--out-dir", os.path.join(tmp, "report2")], capture_output=True, text=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    expect(r.returncode != 0 and "Report NOT written" in (r.stdout + r.stderr),
+           "gates: build_report refuses to write a report for a failed audit", [r.stdout + r.stderr])
+
+    files = build(squeeze=0.2)
+    errs = gate(files)
+    expect(any("floor" in e for e in errs), "gates: a rushed audit fails the floors", errs)
+
+    files = build()
+    man = json.load(open(files[1]))
+    good = copy.deepcopy(man)
+    man["findings"].append({"id": "PO-05", "result": "FAIL", "source": "manual", "severity": "high", "urls": [url("returns")],
+                            "checked_at": json.load(open(os.path.join(gdir, "meta.json")))["started_at"],
+                            "quote": "customer pays a 30% restocking fee", "evidence": "Refund policy charges a restocking fee that is hidden.",
+                            "why_google_may_reject": "Hidden fees are omitted costs under Misrepresentation.", "policy": "Misrepresentation",
+                            "policy_url": "https://support.google.com/merchants/answer/6150127",
+                            "recommendation": "State the restocking fee clearly or remove it.", "fix_steps": ["a", "b"], "effort": "quick"})
+    json.dump(man, open(files[1], "w"))
+    errs = gate(files)
+    expect(any(e.startswith("A7 PO-05") for e in errs) and any(e.startswith("A5 PO-05") for e in errs),
+           "gates: invented quote and wrong time are caught", errs)
+
+    man = copy.deepcopy(good)
+    for f in man["findings"]:
+        if f.get("override_reason"):
+            f.pop("override_reason")
+    json.dump(man, open(files[1], "w"))
+    errs = gate(files)
+    expect(any(e.startswith("A8") for e in errs) or not any(f for f in good["findings"] if f.get("override_reason")),
+           "gates: overriding an automated result without a reason is caught", errs)
+
+    man = copy.deepcopy(good)
+    man["findings"] = [f for f in man["findings"] if f["id"] != "PP-17"]
+    json.dump(man, open(files[1], "w"))
+    errs = gate(files)
+    expect(any("PP-17" in e for e in errs), "gates: a [must] check left unchecked is caught", errs)
+    print("TEST 3 PASSED: the hard gates accept an honest audit and reject edited, rushed or invented ones")
 
 
 if __name__ == "__main__":

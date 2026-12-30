@@ -1,0 +1,33 @@
+{
+  "skill": "gmc-policy-audit",
+  "items_are": "product pages reviewed by hand in P4 (at least 10, or every product if the store has fewer)",
+  "min_items": 1,
+  "run_floor_min": 120,
+  "run_floor_per_item_min": 0,
+  "phase_order": true,
+  "item_phase": "P4",
+  "item_floor_min": 3,
+  "item_min_pages": 2,
+  "item_min_snapshots": 1,
+  "phases": [
+    {"id": "P0", "name": "Step 0: re-read the live Google policy pages", "floor_min": 10, "min_pages": 8,
+     "required_hosts": ["support.google.com"],
+     "hint": "Open every policy page in references/gmc-policies.md §1 (and references/free-resources.md §1) and note anything new."},
+    {"id": "P1", "name": "Step 1: crawl and page inventory review", "floor_min": 10, "min_pages": 3,
+     "hint": "Run crawl_site.py, then open robots.txt, the sitemap and the homepage yourself; check what the crawler could not fetch."},
+    {"id": "P2", "name": "A + E: business identity, contact, trust signals", "floor_min": 15, "min_pages": 6,
+     "hint": "Homepage, About, Contact, footer, social profiles, company register or Business Profile where they exist."},
+    {"id": "P3", "name": "B: every policy page, read in full", "floor_min": 20, "min_pages": 6, "min_snapshots": 3,
+     "hint": "Refund/returns, shipping, privacy, terms, cancellation, payment, FAQ. Save each policy page (--snapshot or --fetch): quotes are checked against them."},
+    {"id": "P4", "name": "C + D: product and landing pages, one at a time", "floor_min": 0, "floor_per_item_min": 3, "min_pages": 0, "min_pages_per_item": 2,
+     "hint": "item-start <product URL or handle>; open the product page, check images, variants, price, availability, reviews, structured data; save it; item-end."},
+    {"id": "P5", "name": "Checkout walk and mobile render", "floor_min": 15, "min_pages": 6,
+     "hint": "Cart, checkout up to the payment step (never enter payment or personal details), and 6+ pages rendered at ~390 px (tag them --tag mobile / --tag checkout)."},
+    {"id": "P6", "name": "F-I: website quality, dropshipping risk, SEO and technical, footer", "floor_min": 20, "min_pages": 10,
+     "hint": "Broken links, placeholder text, empty collections, search, track order, 404, structured data tests, footer on every page type."},
+    {"id": "P7", "name": "J and Step 3: additional checks and data comparisons", "floor_min": 10, "min_pages": 3,
+     "hint": "Feed vs landing, policy vs policy, GMC settings vs site (if given), region rules, restricted content."},
+    {"id": "P8", "name": "Steps 4-8: rate, score, self-review", "floor_min": 10, "min_pages": 2,
+     "hint": "Re-open the pages behind your top Critical findings to confirm them before you hand over."}
+  ]
+}

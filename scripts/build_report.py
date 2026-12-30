@@ -21,10 +21,12 @@ import csv
 import json
 import os
 import re
+import sys
 import time
 from collections import Counter, OrderedDict, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 RANK = {"PASS": 0, "NOT_CHECKED": 1, "WARN": 2, "FAIL": 3}
 SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 ICON = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🟢"}
@@ -136,7 +138,17 @@ def main():
     ap.add_argument("--checklist", default=os.path.join(HERE, "..", "references", "audit-checklist.md"))
     ap.add_argument("--out-dir", default="report")
     ap.add_argument("--meta", help="JSON with extra header fields (country, language, currency, checkout_walk, mobile_render, gmc_context …)")
+    ap.add_argument("--journal", help="worklog.jsonl of the audit (default: next to the first findings file)")
     a = ap.parse_args()
+    import validate_audit as va
+    test_mode = all(va.is_test_file(f) for f in a.files)
+    if not test_mode:
+        errs = va.run_gates(a.files, a.crawl, a.meta, a.journal, a.checklist)
+        if errs:
+            for e in errs:
+                print("FAIL " + e)
+            sys.exit("Report NOT written: the audit failed %d hard gate(s) (scripts/validate_audit.py). "
+                     "Do the missing work; never edit the journal or invent evidence." % len(errs))
     os.makedirs(a.out_dir, exist_ok=True)
     meta, merged = {}, OrderedDict()
     for path in a.files:
@@ -168,6 +180,8 @@ def main():
     for f in findings:
         f.setdefault("severity", cat.get(f["id"], {}).get("severity", "medium"))
         f.setdefault("urls", [])
+        f.setdefault("title", cat.get(f["id"], {}).get("title", f["id"]))
+        f.setdefault("area", AREAS.get(f["id"][:2], f["id"][:2])[3:])
     verified = [f for f in findings if f["result"] in ("PASS", "FAIL", "WARN")]
     nc = [f for f in findings if f["result"] == "NOT_CHECKED"]
     coverage = round(100 * len(verified) / max(1, len(verified) + len(nc)))
@@ -264,6 +278,10 @@ def main():
     w("\n## Not checked (and why)\n")
     for f in sorted(nc, key=lambda x: (SEV_ORDER.get(x["severity"], 4), x["id"])):
         w(f"- {ICON[f['severity']]} {f['id']} {f['title']} — {one_line(f.get('evidence'), 180)}")
+    if test_mode:
+        L.insert(0, "> TEST MODE: built from the self-test's files; the hard gates were not run. Not a real audit.\n")
+    else:
+        L.insert(0, "> All hard gates passed (scripts/validate_audit.py): work journal, coverage, evidence and quotes.\n")
     with open(os.path.join(a.out_dir, "audit-report.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(L) + "\n")
     out = {"audit": {**meta, "score": final, "raw_score": raw, "caps": [c[1] for c in caps], "coverage": coverage,
